@@ -1,0 +1,10 @@
+build/
+out/
+.vs/
+*.user
+settings.ini
+imgui.ini
+saves/
+shots/
+user/
+*.log
