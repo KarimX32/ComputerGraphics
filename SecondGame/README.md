@@ -4,6 +4,13 @@ An open-world survival story written in C++20 with OpenGL 4.3: no engine, only o
 
 You spend five days in the coastal town of Port Calder hunting treasure, fishing, hunting and earning your pilot's licence. Then a flight with your friend Sam ends in a storm crash. You survive on an unknown island, find Sam, repair the plane, and fly home.
 
+## How to play (no install needed)
+1. Download or clone this repository. Keep the whole `SecondGame` folder, because the game loads its models and textures from `SecondGame/assets` and `SecondGame/shaders`.
+2. Open **`SecondGame/build/Release`**.
+3. Double-click **`DeepCurrent.exe`**.
+
+You don't need Visual Studio to play: the exe runs on Windows 10/11 with any graphics card that supports OpenGL 4.3 (about 2014 or newer). Saves go to `%APPDATA%\DeepCurrent`.
+
 ## Build and run (Windows)
 1. Install **Visual Studio 2022** (or the Build Tools) with *Desktop development with C++*.
 2. Double-click **`build.bat`**. It configures and builds the Release exe with CMake, then starts the game.

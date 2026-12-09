@@ -199,6 +199,13 @@ void Game::frame(float dt, int fbw, int fbh) {
         else if (shotView_.rfind("loadslot", 0) == 0) {  // debug: load a save slot, let the game run, screenshot
             int slot = std::atoi(shotView_.c_str() + 8);
             bool ok = loadGame(slot);
+            if (shotView_.find("boat") != std::string::npos) {  // launch the boat and sit in it
+                float bx = 560.f, bz = world::coastZ(bx) + 30.f;
+                veh::get(veh::Boat).onTrailer = false;
+                veh::place(veh::Boat, glm::vec3(bx, 0.f, bz), 0.6f);
+                veh::enter(*this, veh::Boat);
+                veh::get(veh::Boat).speed = shotView_.find("fast") != std::string::npos ? 20.f : 0.f;
+            }
             if (shotView_.find("bend") != std::string::npos) {  // fold the trailer 90 degrees: the hitch limit must stop it
                 veh::Vehicle& t = veh::get(veh::Truck);
                 veh::Vehicle& tr = veh::get(veh::Trailer);
@@ -336,7 +343,7 @@ void Game::frame(float dt, int fbw, int fbh) {
 
 void Game::endFrame(int fbw, int fbh) {
     if (!shotPath_.empty() && --shotFrames_ <= 0) {
-        logInfo("shot end: player pos(%.1f %.1f %.1f) hours %.2f wake %.2f sunY %.3f moonY %.3f", player_.pos.x, player_.pos.y, player_.pos.z, env_.hours, wakeTimer_, env_.sunDir().y, env_.moonDir().y);
+        logInfo("shot end: seat(%.2f %.2f %.2f) state %d boat(%.2f %.2f %.2f) player pos(%.1f %.1f %.1f) hours %.2f wake %.2f sunY %.3f moonY %.3f", player_.seatPos.x, player_.seatPos.y, player_.seatPos.z, (int)player_.state, veh::get(veh::Boat).pos.x, veh::get(veh::Boat).pos.y, veh::get(veh::Boat).pos.z, player_.pos.x, player_.pos.y, player_.pos.z, env_.hours, wakeTimer_, env_.sunDir().y, env_.moonDir().y);
         logInfo("shot stats: %.1f fps, %d draws, %d plants, %d critters, %d snakes", fps_, renderer_.drawCalls, vegetation_.instancesDrawn, critters::ambientCount(), critters::snakeCount());
         saveScreenshot(shotPath_, fbw, fbh);
         quit_ = true;

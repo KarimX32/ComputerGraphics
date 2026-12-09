@@ -296,8 +296,8 @@ void driveBoat(Game& g, Vehicle& v, float dt, bool c, bool raft) {
     float st = c ? (input::down(GLFW_KEY_A) ? 1.f : 0.f) - (input::down(GLFW_KEY_D) ? 1.f : 0.f) : 0.f;
     if (!raft && v.fuel <= 0) th = 0;
     v.steer += (st - v.steer) * (1.f - std::exp(-5.f * dt));  // outboard tiller follows the stick
-    float maxV = raft ? 3.2f : 17.f;
-    v.speed += th * (raft ? 1.2f : 5.f) * dt;
+    float maxV = raft ? 3.2f : 22.f;  // ~80 km/h flat out
+    v.speed += th * (raft ? 1.2f : 6.5f) * dt;
     v.speed *= std::exp(-(raft ? 0.5f : 0.35f) * dt);
     v.speed = std::clamp(v.speed, -3.f, maxV);
     v.yaw += st * (raft ? 0.4f : 0.7f) * dt * std::clamp(std::abs(v.speed) / 3.f + 0.3f, 0.f, 1.f);
@@ -309,7 +309,7 @@ void driveBoat(Game& g, Vehicle& v, float dt, bool c, bool raft) {
     vec3 n;
     float wy = ocean().heightAt(v.pos.x, v.pos.z, &n);
     v.pos.y += (wy - (raft ? 0.05f : 0.15f) - v.pos.y) * (1.f - std::exp(-6.f * dt));
-    float planing = raft ? 0.f : std::clamp(v.speed / 17.f, 0.f, 1.f) * 0.09f;
+    float planing = raft ? 0.f : std::clamp(v.speed / 22.f, 0.f, 1.f) * 0.09f;
     vec3 f = v.flatFwd(), s(-f.z, 0, f.x);
     v.pitch += (glm::dot(n, -f) * 0.8f + planing - v.pitch) * (1.f - std::exp(-4.f * dt));
     v.roll += (glm::dot(n, s) * 0.8f - st * 0.08f * std::min(1.f, v.speed / 8.f) - v.roll) * (1.f - std::exp(-4.f * dt));
@@ -318,7 +318,7 @@ void driveBoat(Game& g, Vehicle& v, float dt, bool c, bool raft) {
         acc += dt;
         if (acc > 0.05f) {
             acc = 0;
-            g.particles().spray(v.pos - f * 2.8f + vec3(0, 0.1f, 0), -f + vec3(0, 0.5f, 0), v.speed / 17.f);
+            g.particles().spray(v.pos - f * 2.8f + vec3(0, 0.1f, 0), -f + vec3(0, 0.5f, 0), v.speed / 22.f);
         }
     }
 }
@@ -534,7 +534,16 @@ void update(Game& g, float dt, bool controls) {
         vec3 f = v.flatFwd(), s(-f.z, 0, f.x);
         p.seatPos = v.pos + s * -0.4f + vec3(0, g_drive == Plane ? 1.6f : 1.1f, 0) + f * (g_drive == Plane ? -0.3f : -0.3f);
         p.seatYaw = v.yaw;
+        // open boats: you can see the driver, sitting at the stern by the outboard (raft: in the middle)
+        if (g_drive == Boat || g_drive == Raft) {
+            p.hidden = false;
+            p.seatPos = g_drive == Boat ? v.pos - f * 1.3f + vec3(0, 0.62f, 0) : v.pos + vec3(0, 0.55f, 0);
+        }
         p.pos = v.pos;
+        if (g_drive == Boat || g_drive == Raft) {  // body drawn at the seat (hips at seatPos)
+            p.pos = p.seatPos - vec3(0, 0.98f * p.look.height * (p.look.female ? 0.94f : 1.f), 0);
+            p.yaw = v.yaw;
+        }
         bool slow = std::abs(v.speed) < 2.5f && !v.airborne;
         if (c && input::pressed(GLFW_KEY_E) && slow) {
             exit(g);
