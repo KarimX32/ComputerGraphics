@@ -542,20 +542,29 @@ void update(Game& g, float dt, bool controls) {
             ui::toast("Too fast", "Stop before getting out.", ui::kRed, 1.5f);
         }
     }
-    // trailer follows the truck's hitch
+    // trailer follows the truck's hitch with real trailer kinematics: its axle can't slide sideways,
+    // so the trailer only turns by the part of the hitch's motion that is across its own axis.
+    // Driving forward this straightens it out behind the truck; reversing it swings the opposite way
+    // to the steering, like a real trailer (steer the other way to straighten it).
     if (trailer.hitched) {
+        static vec3 prevHitch(0);
+        static bool havePrev = false;
+        const float L = 3.7f;  // hitch to trailer axle
         vec3 hitch = truck.pos - truck.flatFwd() * 3.0f;
-        vec3 d = hitch - trailer.pos;
-        d.y = 0;
-        if (glm::length(d) > 1e-3f) {
-            trailer.yaw = std::atan2(-d.x, -d.z);
-            // the hitch can only bend so far: past ~50 degrees the boat would swing into the truck
-            // (reversing jackknifes a trailer; this keeps it at the limit instead of folding through the cab)
-            float rel = std::remainder(trailer.yaw - truck.yaw, 6.2831853f);
-            const float kMaxBend = glm::radians(50.f);
-            if (std::abs(rel) > kMaxBend) trailer.yaw = truck.yaw + std::copysign(kMaxBend, rel);
-            trailer.pos = hitch - trailer.flatFwd() * 3.7f;
+        vec3 dh = hitch - prevHitch;
+        dh.y = 0;
+        if (!havePrev || glm::length(dh) > 3.f) {  // first frame / teleport: keep the current angle
+            dh = vec3(0);
+            havePrev = true;
         }
+        prevHitch = hitch;
+        vec3 side(-std::cos(trailer.yaw), 0, std::sin(trailer.yaw));  // d(flatFwd)/d(yaw)
+        trailer.yaw += glm::dot(dh, side) / L;
+        // jackknife stop: the drawbar hits its limit at 55 degrees and the trailer is dragged along there
+        float rel = std::remainder(trailer.yaw - truck.yaw, 6.2831853f);
+        const float kMaxBend = glm::radians(55.f);
+        if (std::abs(rel) > kMaxBend) trailer.yaw = truck.yaw + std::copysign(kMaxBend, rel);
+        trailer.pos = hitch - trailer.flatFwd() * L;
         groundFollow(trailer, 2.5f, 0.8f, dt);
         trailer.wheelRot = truck.wheelRot;
     }
