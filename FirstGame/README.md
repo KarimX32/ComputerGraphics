@@ -1,5 +1,7 @@
 # BoomGL
 
+Playable at: https://karimamr.me
+
 A fast multiplayer browser FPS: hero abilities, quick objective modes and crisp gunplay. Up to 3v3
 rooms with invite codes. Built on **raw WebGL2** with our own engine in `client/src/gl/` (no Three.js or other
 graphics library: math, scene graph, mesh generation, GLSL PBR lighting, shadow maps and post
