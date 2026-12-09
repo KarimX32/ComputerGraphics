@@ -173,10 +173,15 @@ bool Game::loadGame(int slot) {
             float yaw = 0, cy = 0, cp = -0.15f;
             int state = 0;
             if (s >> yaw >> cy >> cp >> state) {
+                // cancel the chapter's wake-up-in-bed intro (it would teleport us home when it ends)
+                wakeTimer_ = 0;
+                sleepTarget_ = -1;
+                fx_.fade = 0;
+                fx_.blink = 0;
                 player_.teleport(p, yaw);
                 player_.camYaw = cy;
                 player_.camPitch = cp;
-                if (state == (int)PState::Swim) player_.state = PState::Swim;
+                player_.state = state == (int)PState::Swim ? PState::Swim : PState::Walk;
                 exact = true;
             }
         } else if (key == "garage") {

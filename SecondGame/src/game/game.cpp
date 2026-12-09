@@ -196,6 +196,11 @@ void Game::frame(float dt, int fbw, int fbh) {
             if (player_.state == PState::Sleep) player_.state = PState::Walk;
         }
         else if (shotView_ == "autorun") startChapter(0);
+        else if (shotView_.rfind("loadslot", 0) == 0) {  // debug: load a save slot, let the game run, screenshot
+            int slot = std::atoi(shotView_.c_str() + 8);
+            bool ok = loadGame(slot);
+            logInfo("LOADSLOT %d ok=%d pos(%.1f %.1f %.1f) hours %.2f", slot, ok, player_.pos.x, player_.pos.y, player_.pos.z, env_.hours);
+        }
         else if (shotView_.rfind("play", 0) == 0) {
             startNewGame();
             env_.hours = shotHours_;
@@ -308,6 +313,7 @@ void Game::frame(float dt, int fbw, int fbh) {
 
 void Game::endFrame(int fbw, int fbh) {
     if (!shotPath_.empty() && --shotFrames_ <= 0) {
+        logInfo("shot end: player pos(%.1f %.1f %.1f) hours %.2f wake %.2f", player_.pos.x, player_.pos.y, player_.pos.z, env_.hours, wakeTimer_);
         logInfo("shot stats: %.1f fps, %d draws, %d plants, %d critters, %d snakes", fps_, renderer_.drawCalls, vegetation_.instancesDrawn, critters::ambientCount(), critters::snakeCount());
         saveScreenshot(shotPath_, fbw, fbh);
         quit_ = true;
@@ -792,14 +798,18 @@ void Game::autoRunTick() {
             logInfo("AUTORUN ch %d step %d/%d %s pos(%.0f %.0f %.0f)", st_.chapter, st_.step, (int)st_.steps.size(),
                     st_.steps[st_.step].id.c_str(), player_.pos.x, player_.pos.y, player_.pos.z);
     }
-    if (!savedTested && st_.chapter == 8 && st_.step == 3 && wait == 5) {
-        savedTested = 1;
+    // save/load checks: Day 1 on the beach (a "wake up at home" chapter) and on the island
+    bool beachTest = savedTested == 0 && st_.chapter == 1 && st_.step == 9 && wait == 5;
+    if (beachTest || (savedTested == 1 && st_.chapter == 8 && st_.step == 3 && wait == 5)) {
+        savedTested++;
+        if (beachTest) player_.teleport({587.5f, world::height(587.5f, -287.f), -287.f}, 2.6f), env_.hours = 16.5f;
         int c = st_.chapter, s = st_.step;
         glm::vec3 before = player_.pos;
         float hb = env_.hours;
         bool ok = saveGame(3, true);
         startChapter(0);
         bool lk = loadGame(3);
+        for (int f = 0; f < 400; ++f) updatePlay(1.f / 60.f);  // let ~7 s pass: nothing may move us (wake-up intro etc.)
         logInfo("AUTORUN SLOT pos before(%.1f %.1f %.1f) after(%.1f %.1f %.1f) hours %.2f -> %.2f", before.x, before.y, before.z, player_.pos.x,
                 player_.pos.y, player_.pos.z, hb, env_.hours);
         std::remove((paths::userDir() + "/save3.txt").c_str());
