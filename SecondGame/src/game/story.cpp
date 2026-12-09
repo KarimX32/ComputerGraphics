@@ -622,7 +622,7 @@ void Game::buildChapter(int c) {
                             .until([&K] { return K[K_BINNED] >= 3; })
                             .onSkip([this] { player_.trashBag.s.clear(); st_.counters[K_BINNED] = 3; })
                             .hint("Trash goes in your trash bag automatically when you carry one. Not every beep is gold."));
-            V.push_back(S("shore", "Detect the shoreline: find 6 targets").by(quest::N_FOOT).guide("Walk to the purple pin on the beach just west of the marina. All 6 targets are buried along the waterline within about 40 m of it: walk slowly along the wet sand with the detector. Pouch full? Store things in the truck bed (E at the back of the truck).")
+            V.push_back(S("shore", "Detect the shoreline: find 6 targets").by(quest::N_FOOT).guide("Walk to the purple pin on the beach just west of the marina. All 6 targets are buried along the waterline within about 40 m of it: walk slowly along the wet sand with the detector. Pouch full? Store things in the truck bed (stand beside the truck bed and press E).")
                             .to(quest::at(shoreCenter()))
                             .on([this] {
                                 const int ids[6] = {IT_COIN, IT_CAN, IT_RING, IT_BOTTLE, IT_WATCH, IT_CAP};

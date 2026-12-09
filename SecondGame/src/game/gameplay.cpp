@@ -58,6 +58,7 @@ void Game::initGameplay() {
     l.inv.add(IT_FLASHLIGHT);
     l.inv.add(IT_TRASHBAG, 2);
     containers_.push_back(l);
+    containers_.push_back({"Truck Bed", veh::get(veh::Truck).pos, Inventory{"Truck Bed", 30, 400.f}});  // index 2
     setupMarkers();
     phone_.onOrder = [this](const std::vector<std::pair<int, int>>& order, int total) {
         addMoney(-total, "QuickCart order");
@@ -156,8 +157,22 @@ void Game::sleepUntil(float hour, bool skipDay) {
 }
 
 // =============================================================================================
+// The clock is paced by the story: early in a day's to-do list time crawls (you have work to do),
+// and it speeds up as you get through it so the evening arrives when you are nearly done.
+// Sunset and sunrise also run slower so the light changes gradually.
+float Game::clockRate() const {
+    float pace = 1.f;
+    if (!st_.steps.empty() && !st_.onIsland) {
+        float p = std::clamp((float)st_.step / std::max(1.f, (float)st_.steps.size() - 1.f), 0.f, 1.f);
+        pace = 0.45f + 0.95f * p * p;  // 0.45x at the start of the day -> 1.4x on the last task
+    }
+    float e = env_.sunDir().y;
+    float dusk = 1.f - 0.45f * std::clamp(1.f - std::abs(e + 0.03f) / 0.22f, 0.f, 1.f);  // golden hour / twilight at ~0.55x
+    return timeScale_ * pace * dusk;
+}
+
 void Game::updateTime(float dt) {
-    float minutes = dt * timeScale_;
+    float minutes = dt * clockRate();
     env_.hours += minutes / 60.f;
     if (env_.hours >= 24.f) {
         env_.hours -= 24.f;
@@ -222,7 +237,7 @@ void Game::updatePlay(float dt) {
         return;
     }
 
-    float gm = dt * timeScale_;
+    float gm = dt * clockRate();
     updateTime(dt);
     updateStoryFlight(dt);
     player_.update(dt, gm, &vegetation_, controls && !veh::isDriving());
@@ -389,6 +404,19 @@ void Game::updatePlay(float dt) {
 // =============================================================================================
 void Game::homeInteractions() {
     const vec3& p = player_.pos;
+    // truck bed: walk up to either side of the bed and press E
+    if (containers_.size() > 2 && !veh::isDriving()) {
+        const veh::Vehicle& t = veh::get(veh::Truck);
+        vec3 fwd(-std::sin(t.yaw), 0, -std::cos(t.yaw)), right(-fwd.z, 0, fwd.x);
+        vec3 bed = t.pos - fwd * 1.55f + vec3(0, 0.9f, 0);
+        containers_[2].pos = bed;
+        float side = glm::dot(player_.pos - bed, right) >= 0 ? 1.f : -1.f;
+        if (t.present) {
+            Interaction i{bed + right * (1.05f * side), 2.0f, "Open truck bed", [this] { openContainer_ = 2; }};
+            i.priority = 1.f;
+            interact(i);
+        }
+    }
     if (glm::length(vec2(p.x - 615.f, p.z + 912.f)) > 40.f) return;
     // bed
     {
@@ -475,7 +503,7 @@ void Game::pickInteraction() {
         float horiz = glm::length(vec2(d.x, d.z));
         if (horiz > i.radius || std::abs(d.y) > 2.2f) continue;
         float facing = glm::dot(glm::normalize(vec3(d.x, 0, d.z) + vec3(1e-4f)), glm::normalize(vec3(look.x, 0, look.z) + vec3(1e-4f)));
-        float score = horiz - facing * 0.8f;
+        float score = horiz - facing * 0.8f - i.priority;
         if (score < best) {
             best = score;
             bestInteraction_ = k;

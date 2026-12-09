@@ -28,6 +28,7 @@ struct Interaction {
     std::function<void()> act;
     bool enabled = true;
     std::string key = "E";
+    float priority = 0;  // wins over nearby prompts by this many "metres"
 };
 
 // An item lying in the world (drops, delivery box contents, island loot, ...).
@@ -112,6 +113,7 @@ private:
     void useItem(int slot);
     void updateNeedsFx(float dt);
     void updateTime(float dt);
+    float clockRate() const;  // game minutes per real second right now (story pace + slow dusk)
     void submitWorldItems();
     void submitLab();
     void setupMarkers();

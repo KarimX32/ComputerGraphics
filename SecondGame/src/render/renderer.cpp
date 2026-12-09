@@ -37,7 +37,9 @@ glm::vec3 Environment::sunDir() const {
     return glm::normalize(glm::vec3(std::cos(a), std::sin(a) * 0.82f, std::sin(a) * 0.57f + 0.12f));
 }
 glm::vec3 Environment::moonDir() const {
-    float a = (hours - 18.5f) / 12.f * 3.14159265f;
+    // up from 17:00 to 08:00, so it is already well above the horizon when the sun sets and still up at dawn
+    float h = std::fmod(hours - 17.f + 24.f, 24.f);
+    float a = h / 15.f * 3.14159265f;
     return glm::normalize(glm::vec3(std::cos(a) * 0.9f, std::sin(a) * 0.85f, std::sin(a) * 0.45f - 0.25f));
 }
 
@@ -340,9 +342,10 @@ void Renderer::updateFrameUBO(const Camera& cam, const Environment& env, float t
     f.camPos = glm::vec4(cam.pos, time);
     glm::vec3 sd = env.sunDir(), md = env.moonDir();
     float e = sd.y;
-    float sunI = 3.4f * smooth01(-0.04f, 0.14f, e) * (1.f - 0.72f * env.cloudCover) * (1.f - 0.55f * env.storm);
-    glm::vec3 sunC = glm::mix(glm::vec3(1.0f, 0.42f, 0.18f), glm::vec3(1.0f, 0.95f, 0.88f), smooth01(0.0f, 0.35f, e));
-    float night = smooth01(0.05f, -0.2f, e);
+    // wide, eased ramps so dusk fades gradually instead of switching off
+    float sunI = 3.4f * std::pow(smooth01(-0.07f, 0.32f, e), 1.35f) * (1.f - 0.72f * env.cloudCover) * (1.f - 0.55f * env.storm);
+    glm::vec3 sunC = glm::mix(glm::vec3(1.0f, 0.36f, 0.14f), glm::vec3(1.0f, 0.95f, 0.88f), smooth01(-0.02f, 0.45f, e));
+    float night = smooth01(0.1f, -0.3f, e);
     f.sunDir = glm::vec4(sd, sunI);
     f.sunColor = glm::vec4(sunC, 1.0f);
     f.moonDir = glm::vec4(md, night * (1.f - 0.8f * env.cloudCover));
@@ -649,8 +652,12 @@ void Renderer::render(const Camera& cam, const Environment& env, const ScreenFx&
     cs.tex("uHDR", 0, finalHDR);
     cs.tex("uBloom", 1, bloom_[0].id);
     cs.set("uBloomStrength", settings.bloom ? settings.bloomStrength : 0.f);
-    float night = smooth01(0.05f, -0.2f, env.sunDir().y);
-    float autoExp = glm::mix(0.9f, 3.2f, night) * (underwater ? 1.3f : 1.f) * (1.f + env.cloudCover * 0.35f) * (1.f - 0.5f * env.storm);
+    float night = smooth01(0.1f, -0.3f, env.sunDir().y);
+    // eyes adapt through twilight: lift exposure while the sun is just below the horizon,
+    // otherwise the gap between sunlight fading and moonlight taking over looks pitch black
+    float se = env.sunDir().y;
+    float twilight = std::exp(-std::pow((se + 0.07f) / 0.09f, 2.f));
+    float autoExp = glm::mix(0.9f, 3.2f, night) * (1.f + 2.2f * twilight) * (underwater ? 1.3f : 1.f) * (1.f + env.cloudCover * 0.35f) * (1.f - 0.5f * env.storm);
     cs.set("uExposure", autoExp * fx.exposure);
     cs.set("uBlink", fx.blink);
     cs.set("uFade", fx.fade);

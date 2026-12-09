@@ -199,6 +199,14 @@ void Game::frame(float dt, int fbw, int fbh) {
         else if (shotView_.rfind("loadslot", 0) == 0) {  // debug: load a save slot, let the game run, screenshot
             int slot = std::atoi(shotView_.c_str() + 8);
             bool ok = loadGame(slot);
+            if (shotView_.find("bed") != std::string::npos) {  // stand beside the truck bed
+                const veh::Vehicle& t = veh::get(veh::Truck);
+                glm::vec3 fwd(-std::sin(t.yaw), 0, -std::cos(t.yaw)), right(-fwd.z, 0, fwd.x);
+                glm::vec3 q = t.pos - fwd * 1.55f + right * 1.9f;
+                float yy = std::atan2(right.x, right.z);  // face the bed (forward = -(sin, cos))
+                player_.teleport(glm::vec3(q.x, world::height(q.x, q.z), q.z), yy);
+                player_.camYaw = yy;
+            }
             logInfo("LOADSLOT %d ok=%d pos(%.1f %.1f %.1f) hours %.2f", slot, ok, player_.pos.x, player_.pos.y, player_.pos.z, env_.hours);
             for (const WorldItem& w : worldItems_)
                 if (w.buried) logInfo("LOADSLOT buried id %d at (%.1f %.1f %.1f) dist %.0f m", w.id, w.pos.x, w.pos.y, w.pos.z, glm::length(w.pos - player_.pos));
@@ -279,7 +287,7 @@ void Game::frame(float dt, int fbw, int fbh) {
 
     list_.clear();
     float e = env_.sunDir().y;
-    float night = glm::clamp((0.08f - e) / 0.26f, 0.f, 1.f);
+    float night = glm::smoothstep(0.12f, -0.2f, e);  // lamps and windows come on gradually through dusk
     structures::submit(list_, cam_.pos, night);
     if (mode_ == Mode::FreeCam) wildlife::update(*this, dt, cam_.pos, false);
     if (mode_ == Mode::FreeCam) critters::update(*this, dt, cam_.pos, world::onIsland(cam_.pos.x, cam_.pos.z), false);
@@ -315,7 +323,7 @@ void Game::frame(float dt, int fbw, int fbh) {
 
 void Game::endFrame(int fbw, int fbh) {
     if (!shotPath_.empty() && --shotFrames_ <= 0) {
-        logInfo("shot end: player pos(%.1f %.1f %.1f) hours %.2f wake %.2f", player_.pos.x, player_.pos.y, player_.pos.z, env_.hours, wakeTimer_);
+        logInfo("shot end: player pos(%.1f %.1f %.1f) hours %.2f wake %.2f sunY %.3f moonY %.3f", player_.pos.x, player_.pos.y, player_.pos.z, env_.hours, wakeTimer_, env_.sunDir().y, env_.moonDir().y);
         logInfo("shot stats: %.1f fps, %d draws, %d plants, %d critters, %d snakes", fps_, renderer_.drawCalls, vegetation_.instancesDrawn, critters::ambientCount(), critters::snakeCount());
         saveScreenshot(shotPath_, fbw, fbh);
         quit_ = true;

@@ -486,7 +486,7 @@ void update(Game& g, float dt, bool controls) {
         vec3 hitchPt = trailer.pos + trailer.flatFwd() * 3.7f;
         if (trailer.present && glm::length(hitchPt - p.pos) < 3.f) {
             if (trailer.hitched)
-                g.interact({hitchPt + vec3(0, 0.6f, 0), 2.5f, "Unhitch trailer", [] { g_v[Trailer].hitched = false; }});
+                g.interact({hitchPt + vec3(0, 0.6f, 0), 1.4f, "Unhitch trailer", [] { g_v[Trailer].hitched = false; }});
             else {
                 vec3 tb = truck.pos - truck.flatFwd() * 3.0f;
                 bool ok = glm::length(tb - hitchPt) < 3.5f;
