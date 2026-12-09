@@ -33,7 +33,7 @@ constexpr int kPoliceModel = 8;
 // car pack models: 1 = the model's nose points the other way (see CREDITS / tools notes)
 constexpr bool kFlip[10] = {false, false, false, false, true, false, true, true, true, true};
 const char* kAvatars[] = {"Business_Male_01", "Delivery_Male_01", "Female_Adult_01", "Female_Adult_03", "Female_Adult_04",
-                          "Male_Adult_01",    "Male_Adult_03",    "Male_Adult_05",   "Sports_Female_01", "Female_Adult_02",
+                          "Male_Adult_01",    "Male_Adult_03",    "Male_Adult_05", "Female_Adult_02",
                           "Male_Adult_02"};
 const vec2 kDir[4] = {{1, 0}, {0, 1}, {-1, 0}, {0, -1}};
 
