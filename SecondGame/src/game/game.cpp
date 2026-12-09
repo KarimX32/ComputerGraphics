@@ -199,6 +199,19 @@ void Game::frame(float dt, int fbw, int fbh) {
         else if (shotView_.rfind("loadslot", 0) == 0) {  // debug: load a save slot, let the game run, screenshot
             int slot = std::atoi(shotView_.c_str() + 8);
             bool ok = loadGame(slot);
+            if (shotView_.find("bend") != std::string::npos) {  // fold the trailer 90 degrees: the hitch limit must stop it
+                veh::Vehicle& t = veh::get(veh::Truck);
+                veh::Vehicle& tr = veh::get(veh::Trailer);
+                glm::vec3 hitch = t.pos - t.flatFwd() * 3.0f;
+                tr.yaw = t.yaw + 1.5708f;
+                tr.pos = hitch - tr.flatFwd() * 3.7f;
+                glm::vec3 side(-t.flatFwd().z, 0, t.flatFwd().x);
+                glm::vec3 q = hitch + side * 6.f * (shotView_.find("bendin") != std::string::npos ? -1.f : 1.f) + t.flatFwd() * 1.f;
+                float yy = std::atan2(q.x - hitch.x, q.z - hitch.z);
+                player_.teleport(glm::vec3(q.x, world::height(q.x, q.z), q.z), yy);
+                player_.camYaw = yy;
+                player_.camPitch = -0.75f;
+            }
             if (shotView_.find("bed") != std::string::npos) {  // stand beside the truck bed
                 const veh::Vehicle& t = veh::get(veh::Truck);
                 glm::vec3 fwd(-std::sin(t.yaw), 0, -std::cos(t.yaw)), right(-fwd.z, 0, fwd.x);

@@ -549,7 +549,12 @@ void update(Game& g, float dt, bool controls) {
         d.y = 0;
         if (glm::length(d) > 1e-3f) {
             trailer.yaw = std::atan2(-d.x, -d.z);
-            trailer.pos = hitch - glm::normalize(d) * 3.7f;
+            // the hitch can only bend so far: past ~50 degrees the boat would swing into the truck
+            // (reversing jackknifes a trailer; this keeps it at the limit instead of folding through the cab)
+            float rel = std::remainder(trailer.yaw - truck.yaw, 6.2831853f);
+            const float kMaxBend = glm::radians(50.f);
+            if (std::abs(rel) > kMaxBend) trailer.yaw = truck.yaw + std::copysign(kMaxBend, rel);
+            trailer.pos = hitch - trailer.flatFwd() * 3.7f;
         }
         groundFollow(trailer, 2.5f, 0.8f, dt);
         trailer.wheelRot = truck.wheelRot;
