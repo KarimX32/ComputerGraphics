@@ -451,7 +451,7 @@ void Player::needsTick(float dt, float gm) {
     needs.hunger = std::max(0.f, needs.hunger - gm * (40.f / 1440.f) * act);
     needs.thirst = std::max(0.f, needs.thirst - gm * (50.f / 1440.f) * act * heat);
     if (state == PState::Sleep) needs.energy = std::min(100.f, needs.energy + gm * (100.f / 480.f));  // 8 h sleep = full
-    else needs.energy = std::max(0.f, needs.energy - gm * (100.f / 1200.f) * (act > 1.f ? 1.3f : 1.f));  // ~20 h awake
+    else needs.energy = std::max(0.f, needs.energy - gm * (100.f / 1800.f) * (act > 1.f ? 1.25f : 1.f));  // ~30 h awake
     if (state != PState::Dive) needs.breath = std::min(1.f, needs.breath + dt * 0.3f);
     // starvation / dehydration (TLD: condition -25%/day starving, -50%/day dehydrated) / bleeding / sickness
     if (needs.hunger <= 0) needs.health -= gm * (25.f / 1440.f);

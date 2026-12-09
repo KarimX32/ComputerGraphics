@@ -200,6 +200,8 @@ void Game::frame(float dt, int fbw, int fbh) {
             int slot = std::atoi(shotView_.c_str() + 8);
             bool ok = loadGame(slot);
             logInfo("LOADSLOT %d ok=%d pos(%.1f %.1f %.1f) hours %.2f", slot, ok, player_.pos.x, player_.pos.y, player_.pos.z, env_.hours);
+            for (const WorldItem& w : worldItems_)
+                if (w.buried) logInfo("LOADSLOT buried id %d at (%.1f %.1f %.1f) dist %.0f m", w.id, w.pos.x, w.pos.y, w.pos.z, glm::length(w.pos - player_.pos));
         }
         else if (shotView_.rfind("play", 0) == 0) {
             startNewGame();

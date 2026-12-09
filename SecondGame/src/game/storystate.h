@@ -77,6 +77,7 @@ struct StoryState {
     bool csActive = false;
     float actHold = 0;
     int counters[K_COUNTERS] = {};
+    size_t itemMark = 0;  // worldItems_ size when the current step was entered (its buried targets come after)
     // flags
     bool onIsland = false;
     bool license = false, planeOwned = false;

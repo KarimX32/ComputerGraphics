@@ -105,6 +105,12 @@ Step S(const std::string& id, const std::string& obj) {
     return s;
 }
 quest::Target shopT(ShopKind k) { return quest::shop((int)k); }
+vec3 sandNear(vec3 c);
+// The stretch of beach for the Day 1 shoreline search: right beside the marina, west of the basin.
+vec3 shoreCenter() {
+    float x = 515.f, z = world::coastZ(x) - 10.f;
+    return vec3(x, world::height(x, z), z);
+}
 // Nearest open sand to `c` (beach, not road, slab or water): metal detecting happens on sand.
 vec3 sandNear(vec3 c) {
     vec3 best = c;
@@ -338,6 +344,7 @@ void Game::updateStory(float dt) {
         if (st_.steps[stepIdx].idle && busy) return;
         st_.entered = true;
         st_.stepT = 0;
+        st_.itemMark = worldItems_.size();
         Step& s = st_.steps[stepIdx];
         ui::objective(s.objective);
         phone_.tasks = {s.objective};
@@ -615,15 +622,15 @@ void Game::buildChapter(int c) {
                             .until([&K] { return K[K_BINNED] >= 3; })
                             .onSkip([this] { player_.trashBag.s.clear(); st_.counters[K_BINNED] = 3; })
                             .hint("Trash goes in your trash bag automatically when you carry one. Not every beep is gold."));
-            V.push_back(S("shore", "Detect the shoreline: find 6 targets").by(quest::N_FOOT).guide("Walk down to the beach next to the marina and sweep it with the detector: 6 targets, some junk, some real treasure. Pouch full? Store things in the truck bed (E at the back of the truck).")
-                            .to(quest::poi("beach"))
+            V.push_back(S("shore", "Detect the shoreline: find 6 targets").by(quest::N_FOOT).guide("Walk to the purple pin on the beach just west of the marina. All 6 targets are buried along the waterline within about 40 m of it: walk slowly along the wet sand with the detector. Pouch full? Store things in the truck bed (E at the back of the truck).")
+                            .to(quest::at(shoreCenter()))
                             .on([this] {
-                                vec3 b = world::poi("beach");
                                 const int ids[6] = {IT_COIN, IT_CAN, IT_RING, IT_BOTTLE, IT_WATCH, IT_CAP};
-                                for (int k = 0; k < 6; ++k) {
-                                    float x = b.x - 60.f + k * 25.f;
-                                    float z = world::coastZ(x) - 6.f;
-                                    spawnBuried(vec3(x, 0, z), 5.f, 1, {ids[k]}, K_SHORE_FOUND, true);
+                                vec3 c = shoreCenter();
+                                for (int k = 0; k < 6; ++k) {  // a short stretch of beach, zig-zagging between the waterline and the dry sand
+                                    float x = c.x - 35.f + k * 14.f;
+                                    float z = world::coastZ(x) - (k % 2 ? 6.f : 14.f);
+                                    spawnBuried(vec3(x, 0, z), 3.f, 1, {ids[k]}, K_SHORE_FOUND, true);
                                 }
                                 ui::hint("Pouch full? Bin the trash first, or store things in the truck. Keep an eye on the weight.", 8.f);
                             })
@@ -1613,11 +1620,15 @@ void Game::skipSteps(int n) {
         if (st_.step >= (int)st_.steps.size()) break;
         if (!st_.entered) {
             st_.entered = true;
+            st_.itemMark = worldItems_.size();
             if (st_.steps[st_.step].enter) st_.steps[st_.step].enter();
             if (st_.cs.running()) st_.cs.finish();
         }
         int ch = st_.chapter, idx = st_.step;
         if (st_.steps[idx].skip) st_.steps[idx].skip();
+        // a skipped step's undug targets would keep beeping forever: take them out of the ground
+        for (size_t k = worldItems_.size(); k-- > std::min(st_.itemMark, worldItems_.size());)
+            if (worldItems_[k].buried) worldItems_.erase(worldItems_.begin() + (long)k);
         Step::Fn fn = st_.steps[idx].complete;
         st_.step++;
         st_.entered = false;

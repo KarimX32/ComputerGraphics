@@ -294,7 +294,7 @@ void Game::updateActivities(float dt, bool controls) {
     if (p.equipped == IT_DETECTOR && !driving) {
         vec3 coil = p.pos + p.forward() * 1.1f;
         int best = -1;
-        float bd = 7.f;
+        float bd = 14.f;  // detection range
         for (int k = 0; k < (int)worldItems_.size(); ++k) {
             const WorldItem& w = worldItems_[k];
             if (!w.buried) continue;
@@ -302,7 +302,7 @@ void Game::updateActivities(float dt, bool controls) {
             if (d < bd && std::abs(w.pos.y - p.pos.y) < 6.f) bd = d, best = k;
         }
         if (best >= 0) {
-            st_.detectSignal = 1.f - bd / 7.f;
+            st_.detectSignal = 1.f - bd / 14.f;
             bool isTr = isTrash(worldItems_[best].id);
             if (bd < 1.3f) {
                 bool can = p.pouch.has(IT_SCOOP) || p.underwater() || p.pouch.has(IT_STONE_KNIFE);
@@ -1113,7 +1113,7 @@ void Game::drawActivityHUD() {
             dl->AddRectFilled(ImVec2(c.x - 140 * s + k * 12 * s, c.y - 10 * s), ImVec2(c.x - 132 * s + k * 12 * s, c.y + 10 * s), on ? col : IM_COL32(60, 60, 60, 160), 2);
         }
         if (beep) dl->AddCircleFilled(ImVec2(c.x + 140 * s, c.y), 7 * s, ui::kGold);
-        ui::textCentered(dl, ui::font(ui::F_LABEL), 13 * s, ImVec2(c.x, c.y - 38 * s), IM_COL32(220, 230, 240, 220), sig > 0.82f ? "DIG HERE  [E]" : "METAL DETECTOR");
+        ui::textCentered(dl, ui::font(ui::F_LABEL), 13 * s, ImVec2(c.x, c.y - 38 * s), IM_COL32(220, 230, 240, 220), sig > 0.9f ? "DIG HERE  [E]" : (sig > 0 ? "SIGNAL - GETTING WARMER" : "METAL DETECTOR - NO SIGNAL HERE"));
     }
     if (st_.fishState == 3) {
         ImVec2 c(ds.x * 0.5f + 220 * s, ds.y * 0.5f);
