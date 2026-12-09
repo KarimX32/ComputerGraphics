@@ -236,10 +236,10 @@ void driveTruck(Game& g, Vehicle& v, float dt, bool c) {
     if (driving && v.shiftT <= 0 && wheelRpm < kRedline) {
         float gearMul = std::pow(kGearTop[1] / kGearTop[std::max(1, v.gear)], 0.55f);
         thrust = 6.2f * gearMul * torqueCurve(std::max(v.rpm, 1500.f));
-        if (v.gear == 0) thrust = 3.5f;
+        if (v.gear == 0) thrust = 5.2f;  // reverse is a low gear: enough to back a boat trailer up sand or a ramp
     }
     thrust *= 1.f - v.damage * 0.4f;
-    if (veh::get(Trailer).hitched) thrust *= 0.75f;
+    if (veh::get(Trailer).hitched) thrust *= v.gear == 0 ? 0.9f : 0.8f;
     // surface: asphalt rolls freely, grass/sand/dirt drags harder, but it never stops the truck dead
     float rd = world::roadDistance(v.pos.x, v.pos.z);
     float offRoad = std::clamp((rd - 5.5f) / 4.f, 0.f, 1.f);
