@@ -187,22 +187,83 @@ mat4 modelOf(const Vehicle& v) {
            glm::rotate(mat4(1), v.roll, vec3(0, 0, 1));
 }
 
+// 6-speed gearbox: road speed (m/s) at the 6500 rpm redline in each gear; [0] is reverse.
+constexpr float kGearTop[7] = {8.f, 8.6f, 15.f, 21.5f, 27.f, 31.5f, 35.f};
+constexpr float kIdle = 900.f, kRedline = 6500.f;
+float torqueCurve(float rpm) {  // fraction of peak torque: builds to 4000 rpm, falls off toward the redline
+    float x = rpm / 4000.f;
+    return rpm < 4000.f ? 0.72f + 0.28f * x : 1.f - 0.16f * (rpm - 4000.f) / (kRedline - 4000.f);
+}
+
 void driveTruck(Game& g, Vehicle& v, float dt, bool c) {
-    float th = c ? (input::down(GLFW_KEY_W) ? 1.f : 0.f) - (input::down(GLFW_KEY_S) ? 1.f : 0.f) : 0.f;
+    bool fwdKey = c && input::down(GLFW_KEY_W), backKey = c && input::down(GLFW_KEY_S);
     float st = c ? (input::down(GLFW_KEY_A) ? 1.f : 0.f) - (input::down(GLFW_KEY_D) ? 1.f : 0.f) : 0.f;
     bool brake = c && input::down(GLFW_KEY_SPACE);
-    if (v.fuel <= 0) th = std::min(th, 0.f) * 0.3f;
-    float rd = world::roadDistance(v.pos.x, v.pos.z);
-    float maxV = (rd < 7.f ? 32.f : 16.f) * (1.f - v.damage * 0.4f) * (g.player().pouch.weight() > 0 ? 1.f : 1.f);
-    if (veh::get(Trailer).hitched) maxV *= 0.8f;
+    if (c && input::pressed(GLFW_KEY_G)) {
+        v.manual = !v.manual;
+        ui::toast("Gearbox", v.manual ? "Manual: Shift = gear up, Ctrl = gear down." : "Automatic gearbox.", ui::kAccent, 2.5f);
+    }
     float prevSpeed = v.speed;
-    float acc = th > 0 ? (v.speed < 0 ? 14.f : 6.f) : (th < 0 ? (v.speed > 0 ? 14.f : 4.f) : 0.f);
-    v.speed += th * acc * dt;
-    if (th == 0) v.speed *= std::exp(-0.6f * dt);
-    if (brake) v.speed *= std::exp(-4.f * dt);
-    v.speed = std::clamp(v.speed, -7.f, maxV);
-    v.steer += (st - v.steer) * (1.f - std::exp(-(st == 0 ? 5.f : 3.2f) * dt));
-    float turn = v.steer * std::clamp(v.speed / 6.f, -1.f, 1.f) * (0.95f - std::min(0.5f, std::abs(v.speed) / 70.f));
+    float spd = std::abs(v.speed);
+
+    // ---- gear selection ----
+    if (v.gear == 0) {  // reverse: W (or stopping) puts it back in first
+        if (fwdKey && v.speed > -1.f) v.gear = 1;
+    } else if (backKey && v.speed < 1.f) {
+        v.gear = 0;  // stopped and holding S: reverse
+    }
+    if (v.gear > 0 && v.shiftT <= 0) {
+        if (v.manual) {
+            if (c && input::pressed(GLFW_KEY_LEFT_SHIFT) && v.gear < 6) v.gear++, v.shiftT = 0.22f;
+            if (c && input::pressed(GLFW_KEY_LEFT_CONTROL) && v.gear > 1) v.gear--, v.shiftT = 0.22f;
+        } else {
+            float r = spd / kGearTop[v.gear] * kRedline;
+            if (r > 5600.f && v.gear < 6 && fwdKey) v.gear++, v.shiftT = 0.28f;
+            else if (v.gear > 1 && spd / kGearTop[v.gear - 1] * kRedline < (fwdKey ? 3600.f : 2400.f)) v.gear--, v.shiftT = 0.18f;
+        }
+    }
+    v.shiftT = std::max(0.f, v.shiftT - dt);
+    float wheelRpm = spd / kGearTop[v.gear] * kRedline;
+    bool engineOn = v.fuel > 0;
+    bool driving = (v.gear > 0 ? fwdKey : backKey) && engineOn;
+    float wantRpm = std::max(kIdle, wheelRpm);
+    if (driving && spd < 2.f) wantRpm = std::max(wantRpm, 2200.f);  // clutch slip pulling away
+    v.rpm += (std::min(wantRpm, kRedline + 150.f) - v.rpm) * (1.f - std::exp(-12.f * dt));
+
+    // ---- longitudinal forces (m/s^2) ----
+    float dir = v.gear == 0 ? -1.f : 1.f;
+    float thrust = 0;
+    if (driving && v.shiftT <= 0 && wheelRpm < kRedline) {
+        float gearMul = std::pow(kGearTop[1] / kGearTop[std::max(1, v.gear)], 0.55f);
+        thrust = 6.2f * gearMul * torqueCurve(std::max(v.rpm, 1500.f));
+        if (v.gear == 0) thrust = 3.5f;
+    }
+    thrust *= 1.f - v.damage * 0.4f;
+    if (veh::get(Trailer).hitched) thrust *= 0.75f;
+    // surface: asphalt rolls freely, grass/sand/dirt drags harder, but it never stops the truck dead
+    float rd = world::roadDistance(v.pos.x, v.pos.z);
+    float offRoad = std::clamp((rd - 5.5f) / 4.f, 0.f, 1.f);
+    float rolling = 0.22f + offRoad * 2.2f;
+    float aero = 0.0016f * spd * spd;
+    float engineBrake = !driving && v.gear > 0 && engineOn ? 0.2f + v.rpm / kRedline * 0.35f : 0.f;
+    float brakeDecel = 0;
+    if (v.gear > 0 && backKey && v.speed > 0.5f) brakeDecel = 9.f;          // S while rolling forward = brake
+    if (v.gear == 0 && fwdKey && v.speed < -0.5f) brakeDecel = 9.f;
+    if (brake) brakeDecel = std::max(brakeDecel, 7.5f);                      // Space = handbrake
+    v.speed += dir * thrust * dt;
+    float resist = (rolling + aero + engineBrake + brakeDecel) * dt;
+    if (std::abs(v.speed) <= resist) v.speed = 0;
+    else v.speed -= std::copysign(resist, v.speed);
+    v.speed = std::clamp(v.speed, -kGearTop[0], 40.f);
+
+    // ---- steering: bicycle model, speed-sensitive lock, lateral grip limit ----
+    v.steer += (st - v.steer) * (1.f - std::exp(-(st == 0 ? 7.f : 5.f) * dt));
+    spd = std::abs(v.speed);
+    float lock = glm::radians(34.f) / (1.f + spd * spd / 260.f);  // full lock when parking, gentler at speed
+    float yawRate = v.speed * std::tan(v.steer * lock) / 3.1f;      // wheelbase 3.1 m
+    float grip = offRoad > 0.5f ? 7.5f : 10.f;                      // max lateral accel the tyres hold
+    if (spd > 1.f) yawRate = std::clamp(yawRate, -grip / spd, grip / spd);
+    float turn = yawRate;
     v.yaw += turn * dt;
     v.fuel = std::max(0.f, v.fuel - std::abs(v.speed) * dt * 0.000012f);
     vec3 next = v.pos + v.flatFwd() * v.speed * dt;
@@ -736,8 +797,16 @@ void drawHUD() {
             std::snprintf(b, sizeof b, "%.0f%%", v.fuel * 100.f);
             driveHUDGauge(dl, ImVec2(c.x - 170 * s, c.y + 20 * s), 56 * s, v.fuel, "FUEL", b, v.fuel < 0.15f ? ui::kRed : ui::kGold);
         }
+        if (g_drive == Truck) {
+            ImVec2 rc(c.x - 170 * s, c.y - 120 * s);
+            std::snprintf(b, sizeof b, "%s", v.gear == 0 ? "R" : std::to_string(v.gear).c_str());
+            driveHUDGauge(dl, rc, 56 * s, v.rpm / 7000.f, v.manual ? "RPM  MANUAL" : "RPM  AUTO", b,
+                          v.rpm > 6000.f ? ui::kRed : ui::kGreen);
+        }
         ui::textCentered(dl, ui::font(ui::F_SMALL), 16.f * s, ImVec2(ds.x * 0.5f, ds.y - 24 * s), IM_COL32(220, 230, 240, 220),
-                       g_drive == Truck ? "W/S drive   A/D steer   Space brake   E exit" : "W/S throttle   A/D steer   E exit (when slow)");
+                       g_drive == Truck ? (v.manual ? "W gas   S brake/reverse   A/D steer   Shift/Ctrl gear up/down   G automatic   Space handbrake   E exit"
+                                                    : "W gas   S brake/reverse   A/D steer   Space handbrake   G manual gears   E exit")
+                                        : "W/S throttle   A/D steer   E exit (when slow)");
     }
 }
 }  // namespace veh

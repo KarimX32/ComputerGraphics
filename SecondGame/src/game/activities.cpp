@@ -221,11 +221,18 @@ vec3 Game::spot(const std::string& n) const {
 void Game::spawnBuried(vec3 c, float r, int n, const std::vector<int>& ids, int tag, bool land) {
     for (int k = 0; k < n; ++k) {
         vec3 p;
-        for (int t = 0; t < 20; ++t) {
-            float a = rnd(0, 6.283f), d = std::sqrt(rnd(0, 1)) * r;
+        for (int t = 0; t < 80; ++t) {
+            float a = rnd(0, 6.283f), d = std::sqrt(rnd(0, 1)) * r * (1.f + t / 40.f);
             p = c + vec3(std::cos(a) * d, 0, std::sin(a) * d);
             float h = world::height(p.x, p.z);
-            if (land ? h > 0.3f : h < -1.f) break;
+            if (!land) {
+                if (h < -1.f) break;
+                continue;
+            }
+            // on land, treasure is only ever buried in sand: never on a road, a slab or a lawn
+            bool sand = world::biome(p.x, p.z, h).x > 0.6f || world::onIsland(p.x, p.z);
+            bool paved = world::roadDistance(p.x, p.z) < 10.f || structures::floorHeight(p.x, p.z, h + 1.f) > h + 0.2f;
+            if (h > 0.3f && sand && !paved) break;
         }
         WorldItem w;
         w.pos = vec3(p.x, std::max(world::height(p.x, p.z), structures::floorHeight(p.x, p.z, c.y + 1.f)), p.z);

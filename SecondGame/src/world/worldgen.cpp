@@ -97,13 +97,14 @@ static void addPath(std::vector<RoadSeg>& out, std::vector<vec2> c, float width,
 const std::vector<RoadSeg>& roads() {
     static std::vector<RoadSeg> r = [] {
         std::vector<RoadSeg> v = {
-            // town -> marina parking
-            {{680.f, -880.f}, {680.f, -390.f}, kTownHeight, 3.2f, 12.f},
             // marina parking strip along the coast
             {{560.f, -385.f}, {900.f, -385.f}, 3.2f, 3.2f, 14.f},
-            // town -> airfield highway (main street continues east)
-            {{920.f, -1480.f}, {1600.f, -1480.f}, kTownHeight, kAirfieldHeight, 12.f},
         };
+        // town -> marina: winds down through the swells, past Seaside Gas (at z ~ -640)
+        addPath(v, {{680.f, -880.f}, {700.f, -810.f}, {662.f, -720.f}, {650.f, -640.f}, {676.f, -545.f}, {712.f, -470.f}, {688.f, -400.f}, {680.f, -386.f}},
+                12.f, false, kTownHeight, 3.2f);
+        // town -> airfield highway (main street continues east), with a couple of bends
+        addPath(v, {{920.f, -1480.f}, {1080.f, -1468.f}, {1250.f, -1530.f}, {1430.f, -1495.f}, {1600.f, -1480.f}}, 12.f, false, kTownHeight, kAirfieldHeight);
         // town -> forest hills (hunting grounds), joins the ring in the west
         addPath(v, {{-520.f, -1480.f}, {-1150.f, -1600.f}, {-1600.f, -1560.f}, {-1960.f, -1500.f}}, 9.f, false, kTownHeight);
         // the ring: beach boulevard (west -> east), airfield, farm, northern hills past the lake, forest, lighthouse
@@ -118,8 +119,11 @@ const std::vector<RoadSeg>& roads() {
             ring.push_back(q);
         addPath(v, ring, 10.f, true);
         // town south edge -> boulevard: the city runs down to the beach
-        for (float x : {-280.f, 200.f})
-            addPath(v, {{x, -880.f}, {x, (-880.f + boulevardZ(x)) * 0.5f}, {x, boulevardZ(x)}}, 12.f, false, kTownHeight);
+        for (float x : {-280.f, 200.f}) {
+            float zb = boulevardZ(x), w = x < 0 ? 1.f : -1.f;
+            addPath(v, {{x, -880.f}, {x + 18.f * w, -830.f}, {x + 55.f * w, (-880.f * 2.f + zb) / 3.f}, {x - 35.f * w, (-880.f + zb * 2.f) / 3.f}, {x, zb + 30.f}, {x, zb}},
+                    12.f, false, kTownHeight);
+        }
         // old coast road west, now meeting the boulevard
         addPath(v, {{-520.f, -880.f}, {-800.f, -760.f}, {-1050.f, boulevardZ(-1050.f)}}, 10.f, false, kTownHeight);
         return v;
@@ -236,6 +240,12 @@ static float mainlandHeight(float x, float z, float L) {
     // eastern farmland: long gentle swells
     north += 14.f * smoothstep(1300.f, 1900.f, x) * smoothstep(-1650.f, -2000.f, z) * std::sin(x * 0.004f + z * 0.002f);
     float h = base + hills + north;
+    // coastal plain between the town and the beach: rolling swells so the roads climb and dip
+    {
+        float plain = smoothstep(-950.f, -650.f, x) * (1.f - smoothstep(1200.f, 1450.f, x)) * smoothstep(-1150.f, -950.f, z) *
+                      smoothstep(160.f, 330.f, L);
+        h += plain * (7.f + 9.f * noise::fbm(x * 0.0032f, z * 0.0032f, 3, 2.f, 0.5f, 41));
+    }
     // flatten the town and the airfield
     h = mixf(h, kTownHeight, 1.f - smoothstep(0.f, 90.f, rectOutside(kTown, x, z)));
     h = mixf(h, kAirfieldHeight, 1.f - smoothstep(0.f, 110.f, rectOutside(kAirfield, x, z)));

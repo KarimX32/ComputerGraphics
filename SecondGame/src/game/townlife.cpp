@@ -75,7 +75,7 @@ bool g_active = false;
 int g_police = -1;      // index into g_cars
 bool g_chase = false;
 float g_call = 0;       // 911 call window (s)
-float g_far = 0, g_stopT = 0, g_cool = 0, g_sirenVol = 0;
+float g_far = 0, g_stopT = 0, g_cool = 0, g_sirenVol = 0, g_chaseT = 0;
 vec2 g_lastPlayer{0};
 float g_seenCool = 0;
 std::string g_reason;
@@ -235,6 +235,7 @@ void startChase(const std::string& why) {
     if (g_chase || g_police < 0) return;
     g_chase = true;
     g_far = 0;
+    g_chaseT = 0;
     g_stopT = 0;
     g_reason = why;
     ui::toast("Police", why + " Pull over next to the patrol car to pay the fine, or lose them.", IM_COL32(80, 130, 255, 255), 6.f);
@@ -243,14 +244,14 @@ void startChase(const std::string& why) {
 void endChase(bool caught, Game& g) {
     g_chase = false;
     g_call = 0;
-    g_cool = 25.f;
+    g_cool = 60.f;
     if (caught) {
         int fine = std::min(200, std::max(0, g.player().money));
         g.player().money -= fine;
         ui::toast("Pulled over", "Officer: \"Slow down out there.\" Fine paid: $" + std::to_string(fine), IM_COL32(80, 130, 255, 255), 5.f);
         audio::play(audio::S_CASH, 0.6f);
     } else {
-        ui::toast("Police", "You lost them.", IM_COL32(80, 130, 255, 255), 3.f);
+        ui::toast("Police", g_chaseT > 34.f ? "The police gave up the chase." : "You lost them.", IM_COL32(80, 130, 255, 255), 3.f);
     }
     // the patrol car goes back to its beat somewhere else
     if (g_police >= 0) spawnCar(g_cars[g_police], g_lastPlayer, 160.f, true);
@@ -523,23 +524,28 @@ void update(Game& g, float dt, bool active, bool lawful) {
             if (g_call > 0 && dp < 220.f) startChase("The police spotted you after the 911 call.");
         }
         if (g_chase) {
-            g_sirenVol = std::clamp(1.f - dp / 300.f, 0.05f, 1.f);
+            // the siren fades with distance and is gone once the patrol is far behind
+            g_chaseT += dt;
+            float k = std::clamp(1.f - dp / 220.f, 0.f, 1.f);
+            g_sirenVol = k * k;
             if (dp < 9.f && pSpeed < 2.5f) {
                 g_stopT += dt;
                 if (g_stopT > 2.f) endChase(true, g);
             } else
                 g_stopT = std::max(0.f, g_stopT - dt * 0.5f);
-            if (dp > 260.f) {
+            if (dp > 180.f) {
                 g_far += dt;
-                if (g_far > 5.f) endChase(false, g);
+                if (g_far > 3.f) endChase(false, g);
             } else
                 g_far = 0;
+            // a chase never drags on: after 35 s the patrol calls it off
+            if (g_chase && g_chaseT > 35.f) endChase(false, g);
         }
     } else if (!lawful && g_chase) {
         g_chase = false;
     }
-    if (!g_chase) g_sirenVol = std::max(0.f, g_sirenVol - dt);
-    if (g_sirenVol > 0.01f) audio::loop(audio::L_SIREN, 0.55f * g_sirenVol);
+    if (!g_chase) g_sirenVol = std::max(0.f, g_sirenVol - dt * 2.f);
+    if (g_sirenVol > 0.01f) audio::loop(audio::L_SIREN, 0.16f * g_sirenVol);
 }
 
 bool pushOut(vec3& pos, vec3& vel, float r, float lo, float hi) {

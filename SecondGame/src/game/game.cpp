@@ -541,6 +541,10 @@ void Game::applyView(const std::string& v) {
                 break;
             }
     }
+    else if (float tx, tz, th; std::sscanf(v.c_str(), "top%f_%f_%f", &tx, &tz, &th) == 3)  // debug: look straight down at (x, z) from height h
+        cam_.lookAt({tx, th, tz + th * 0.05f}, {tx, 0.f, tz});
+    else if (float ox, oz, oh, oyaw; std::sscanf(v.c_str(), "obl%f_%f_%f_%f", &ox, &oz, &oh, &oyaw) == 4)  // debug: oblique view at (x,z) from yaw (deg)
+        cam_.lookAt({ox + std::sin(glm::radians(oyaw)) * oh * 1.6f, world::height(ox, oz) + oh, oz + std::cos(glm::radians(oyaw)) * oh * 1.6f}, {ox, world::height(ox, oz), oz});
     else if (v == "mapall") cam_.lookAt({0.f, 5200.f, -400.f}, {0.f, 0.f, -1500.f});
     else if (v == "boulevard") cam_.lookAt({380.f, 22.f, -300.f}, {60.f, 6.f, -450.f});
     else if (v == "lake") cam_.lookAt({-150.f, 70.f, -2250.f}, {-600.f, 0.f, -2620.f});

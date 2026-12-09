@@ -29,6 +29,10 @@ struct Vehicle {
     bool engineFail = false;   // plane: story storm
     bool crashed = false;
     float stallWarn = 0;
+    // truck gearbox: gear 0 = reverse, 1..6 forward; automatic unless the player switches to manual (G)
+    int gear = 1;
+    float rpm = 900.f, shiftT = 0;
+    bool manual = false;
     glm::vec3 fwd() const { return {-std::sin(yaw) * std::cos(pitch), std::sin(pitch), -std::cos(yaw) * std::cos(pitch)}; }
     glm::vec3 flatFwd() const { return {-std::sin(yaw), 0, -std::cos(yaw)}; }
 };

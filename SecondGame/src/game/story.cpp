@@ -105,6 +105,20 @@ Step S(const std::string& id, const std::string& obj) {
     return s;
 }
 quest::Target shopT(ShopKind k) { return quest::shop((int)k); }
+// Nearest open sand to `c` (beach, not road, slab or water): metal detecting happens on sand.
+vec3 sandNear(vec3 c) {
+    vec3 best = c;
+    float bd = 1e9f;
+    for (float dz = -80.f; dz <= 80.f; dz += 4.f)
+        for (float dx = -80.f; dx <= 80.f; dx += 4.f) {
+            float x = c.x + dx, z = c.z + dz, h = world::height(x, z);
+            if (h < 0.6f || world::biome(x, z, h).x < 0.7f || world::roadDistance(x, z) < 12.f) continue;
+            if (structures::floorHeight(x, z, h + 1.f) > h + 0.2f) continue;
+            float d = dx * dx + dz * dz;
+            if (d < bd) bd = d, best = vec3(x, h, z);
+        }
+    return best;
+}
 int edibleCount(const Inventory& inv) {
     int n = 0;
     for (auto& s : inv.s)
@@ -561,7 +575,7 @@ void Game::buildChapter(int c) {
                             .waitIdle()
                             .on([this] {
                                 phone_.receive(C_UNCLE, "Morning kiddo! Sent you $1,500 to get your treasure business going. Don't spend it all on snacks.", stamp());
-                                phone_.receive(C_UNCLE, "Detector + scoop from Deep Blue, across town (it's on your map). Then hitch the trailer, gas up, and hit the marina. Lot first, then the beach, then the boat.", stamp());
+                                phone_.receive(C_UNCLE, "Detector + scoop from Deep Blue, across town (it's on your map). Then hitch the boat trailer at home and head for the marina - fill up at Seaside Gas on the way down. Lot first, then the beach, then the boat.", stamp());
                                 addMoney(1500, "Uncle Ray");
                             })
                             .until([this] { return phone_.open; })
@@ -583,15 +597,15 @@ void Game::buildChapter(int c) {
                             .until([] { return veh::get(veh::Trailer).hitched; })
                             .onSkip([] { veh::get(veh::Trailer).hitched = true; })
                             .hint("Back the truck up to the trailer's tongue, get out and press E at the hitch."));
-            V.push_back(S("fuel", "Fill up at the gas station").by(quest::N_TRAILER).guide("Keep the trailer hitched and drive to the gas station. Park by the pumps, press E at the door and click 'Fill up the truck'.")
-                            .to(shopT(ShopKind::GasStation))
+            V.push_back(S("fuel", "Fill up at Seaside Gas, on the way to the marina").by(quest::N_TRAILER).guide("With the boat hitched, head south toward the marina. Seaside Gas is right on that road: pull in by the pumps, press E and click 'Fill up the truck', then carry on down to the sea.")
+                            .to(quest::anchor("seaside_gas"))
                             .until([] { return veh::get(veh::Truck).fuel > 0.97f; })
                             .onSkip([] { veh::get(veh::Truck).fuel = 1.f; }));
             V.push_back(S("marina", "Drive to the marina parking lot").by(quest::N_TRAILER).guide("Drive to the marina parking lot by the sea, trailer and all - you'll launch the boat here later today.").to(quest::anchor("marina_parking"), 18.f));
-            V.push_back(S("lot", "Detect the parking lot: dig up 3 targets").by(quest::N_FOOT).guide("Get out of the truck. Press Q until you hold the Metal Detector and walk slowly: the meter fills and the beeps speed up near a target. When it's loud, press E to dig. Find 3.")
-                            .to(quest::anchor("marina_parking"))
+            V.push_back(S("lot", "Practice on the sand by the marina: dig up 3 targets").by(quest::N_FOOT).guide("Get out of the truck and walk onto the sand beside the lot. Press Q until you hold the Metal Detector and walk slowly: the meter fills and the beeps speed up near a target. When it's loud, press E to dig. Find 3.")
+                            .to(quest::at(sandNear(vec3(585.f, 0.f, -330.f))))
                             .on([this] {
-                                spawnBuried(structures::anchor("marina_parking"), 14.f, 3, {IT_CAN, IT_CAP, IT_FOIL}, K_LOT_FOUND, true);
+                                spawnBuried(sandNear(vec3(585.f, 0.f, -330.f)), 14.f, 3, {IT_CAN, IT_CAP, IT_FOIL}, K_LOT_FOUND, true);
                                 ui::hint("Equip the detector (Q or inventory), walk slowly. The meter fills as you get closer. E to dig.", 9.f);
                             })
                             .until([&K] { return K[K_LOT_FOUND] >= 3; })

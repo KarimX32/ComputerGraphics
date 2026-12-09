@@ -102,9 +102,8 @@ void Game::updateAudio(float dt) {
     int dk = veh::driving();
     if (dk == veh::Truck) {
         const veh::Vehicle& v = veh::get(veh::Truck);
-        float s = std::abs(v.speed);
-        float gearPh = std::fmod(s, 9.f) / 9.f;  // fake gear changes: revs climb and drop back
-        loop(L_ENGINE, 0.45f, 0.55f + gearPh * 0.55f + std::min(s, 30.f) / 30.f * 0.35f);
+        // engine note follows the gearbox rpm: it climbs through each gear and drops on every shift
+        loop(L_ENGINE, 0.32f + v.rpm / 6500.f * 0.2f, 0.5f + v.rpm / 6500.f * 1.05f);
     } else if (dk == veh::Boat) {
         const veh::Vehicle& v = veh::get(veh::Boat);
         loop(L_OUTBOARD, 0.35f, 0.6f + std::abs(v.speed) / 17.f * 0.8f);

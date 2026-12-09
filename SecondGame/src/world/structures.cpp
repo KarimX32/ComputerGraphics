@@ -2,6 +2,7 @@
 #include "world/structures.h"
 
 #include <algorithm>
+#include <cctype>
 #include <cmath>
 #include <glm/gtc/matrix_transform.hpp>
 #include <functional>
@@ -532,11 +533,13 @@ void addShop(vec2 c, float w, float d, bool facesSouth, ShopKind kind, const std
     g_buildings.push_back(b);
 }
 
-void addGasStation(vec2 c, bool facesSouth, const std::string& name) {
-    float y = world::height(c.x, c.y);
+void addGasStation(vec2 c, bool facesSouth, const std::string& name, float y = -1e9f) {
+    if (y < -1e8f) y = world::height(c.x, c.y);
     float s = facesSouth ? 1.f : -1.f;
+    // level the lot (forecourt + shop behind it); terrain blends back around it
+    world::addPad({c.x - 24.f, std::min(c.y - 18.f, c.y - s * 31.f), c.x + 24.f, std::max(c.y + 18.f, c.y - s * 31.f)}, y, 12.f);
     // forecourt slab
-    addBox(vec3(c.x - 22, y - 0.3f, c.y - 16), vec3(c.x + 22, y + 0.05f, c.y + 16), vec3(0.7f), MAT_CONCRETE, false, 0.3f);
+    addBox(vec3(c.x - 22, y - 3.f, c.y - 16), vec3(c.x + 22, y + 0.05f, c.y + 16), vec3(0.7f), MAT_CONCRETE, false, 0.3f);
     g_clear.push_back({vec3(c.x - 26, 0, c.y - 20), vec3(c.x + 26, 0, c.y + 20)});
     // canopy on 4 posts
     for (int px = -1; px <= 1; px += 2)
@@ -555,6 +558,9 @@ void addGasStation(vec2 c, bool facesSouth, const std::string& name) {
     addShop(vec2(c.x, c.y - s * 24.f), 18.f, 10.f, facesSouth, ShopKind::GasStation, name, vec3(0.9f, 0.2f, 0.1f));
     g_buildings.back().door = vec3(c.x, y, c.y);  // pay at the pumps
     g_buildings.back().type = BType::Gas;
+    std::string key = name;
+    for (char& ch : key) ch = ch == ' ' ? '_' : (char)std::tolower((unsigned char)ch);
+    g_anchors[key] = {vec3(c.x, y, c.y), 0.f};  // e.g. "seaside_gas"
 }
 
 // The player's house: walkable interior + garage. See anchors.
@@ -664,7 +670,33 @@ void addPlayerHouse() {
     addBox({611.15f, fy + 0.88f, -914.88f}, {613.95f, fy + 0.92f, -914.2f}, vec3(0.3f, 0.3f, 0.32f), MAT_CONCRETE, false, 1.f);  // counter top
     furn({611.2f, fy + 1.45f, -914.85f}, {613.9f, fy + 2.1f, -914.5f}, vec3(1.6f, 1.6f, 1.55f), MAT_PAINT);  // wall cabinets
     placeModel("electric_stove", {615.75f, fy, -914.5f}, 0.f);
-    furn({616.2f, fy, -914.85f}, {617.8f, fy + 1.9f, -914.1f}, vec3(1.75f, 1.75f, 1.78f), MAT_PAINT);   // fridge
+    {  // fridge: stainless side-by-side with split doors, long bar handles, ice/water dispenser and a kick grille
+        const float x0 = 616.25f, x1 = 617.75f, zb = -914.85f, zf = -914.2f, top = fy + 1.86f;
+        const vec3 steel(0.80f, 0.81f, 0.83f), dark(0.08f, 0.085f, 0.09f), chrome(1.15f, 1.16f, 1.2f);
+        furn({x0 + 0.02f, fy, zb}, {x1 - 0.02f, top, zf}, vec3(0.22f, 0.22f, 0.23f), MAT_PLAIN);                 // cabinet (dark: shows the door seams)
+        furn({x0, fy + 0.13f, zb}, {x1, top, zb + 0.6f}, steel * 0.92f, MAT_PLAIN, false);                        // side panels
+        addBox({x0 + 0.03f, top, zb + 0.02f}, {x1 - 0.03f, top + 0.025f, zf - 0.01f}, steel * 0.85f, MAT_PLAIN, false, 1.f);  // top cap
+        float mid = (x0 + x1) * 0.5f - 0.12f;  // freezer (left) is the narrower door
+        addBox({x0 + 0.01f, fy + 0.13f, zf}, {mid - 0.008f, top - 0.012f, zf + 0.055f}, steel, MAT_PLAIN, false, 1.f);   // freezer door
+        addBox({mid + 0.008f, fy + 0.13f, zf}, {x1 - 0.01f, top - 0.012f, zf + 0.055f}, steel, MAT_PLAIN, false, 1.f);   // fridge door
+        // bar handles on standoffs, either side of the centre seam
+        for (float hx : {mid - 0.07f, mid + 0.05f}) {
+            addBox({hx, fy + 0.55f, zf + 0.10f}, {hx + 0.025f, fy + 1.55f, zf + 0.125f}, chrome, MAT_PLAIN, false, 1.f);
+            for (float hy : {fy + 0.6f, fy + 1.5f}) addBox({hx + 0.004f, hy - 0.02f, zf + 0.055f}, {hx + 0.021f, hy + 0.02f, zf + 0.1f}, chrome * 0.9f, MAT_PLAIN, false, 1.f);
+        }
+        // ice & water dispenser recess with a little control strip above it
+        addBox({x0 + 0.12f, fy + 0.95f, zf + 0.05f}, {x0 + 0.44f, fy + 1.33f, zf + 0.06f}, dark, MAT_PLAIN, false, 1.f);
+        addBox({x0 + 0.14f, fy + 1.35f, zf + 0.05f}, {x0 + 0.42f, fy + 1.40f, zf + 0.062f}, vec3(0.15f, 0.55f, 0.9f), MAT_PLAIN, false, 1.f);
+        addBox({x0 + 0.16f, fy + 0.95f, zf + 0.05f}, {x0 + 0.40f, fy + 0.98f, zf + 0.09f}, vec3(0.3f), MAT_PLAIN, false, 1.f);  // drip tray
+        // kick plate with grille slots
+        addBox({x0 + 0.04f, fy + 0.01f, zf - 0.02f}, {x1 - 0.04f, fy + 0.12f, zf + 0.01f}, dark, MAT_PLAIN, false, 1.f);
+        for (float gx = x0 + 0.1f; gx < x1 - 0.1f; gx += 0.06f)
+            addBox({gx, fy + 0.035f, zf + 0.01f}, {gx + 0.03f, fy + 0.095f, zf + 0.012f}, vec3(0.03f), MAT_PLAIN, false, 1.f);
+        // a couple of magnets / a note on the door
+        addBox({mid + 0.2f, fy + 1.3f, zf + 0.055f}, {mid + 0.34f, fy + 1.48f, zf + 0.058f}, vec3(1.6f, 1.55f, 1.2f), MAT_PLAIN, false, 1.f);
+        addBox({mid + 0.25f, fy + 1.46f, zf + 0.058f}, {mid + 0.29f, fy + 1.5f, zf + 0.07f}, vec3(1.2f, 0.2f, 0.15f), MAT_PLAIN, false, 1.f);
+        addBox({mid + 0.42f, fy + 1.1f, zf + 0.055f}, {mid + 0.47f, fy + 1.15f, zf + 0.07f}, vec3(0.2f, 0.5f, 1.1f), MAT_PLAIN, false, 1.f);
+    }
     placeModel("dining_table", {614.2f, fy, -911.2f}, 0.f);
     for (float cx : {613.6f, 614.8f}) {
         placeModel("dining_chair_02", {cx, fy, -912.15f}, 0.f, 1.f, false);
@@ -828,17 +860,30 @@ void addRoadsAndLamps() {
     auto strip = [&](vec3 a, vec3 b, vec3 tint, int mat, float uv) { addBox(glm::min(a, b), glm::max(a, b), tint, mat, false, uv); };
     for (float x = X0; x <= X1 + 1.f; x += 120.f) {
         strip({x - 6.f, y - 0.2f, Z0 - 6.f}, {x + 6.f, y + 0.03f, Z1 + 6.f}, vec3(0.9f), MAT_ASPHALT, 0.15f);
+        // sidewalks stop at every cross street (one block at a time, corners included) - no curbs across intersections
         for (int s = -1; s <= 1; s += 2)
-            strip({x + s * 6.f, y - 0.2f, Z0 - 8.5f}, {x + s * 8.5f, y + 0.15f, Z1 + 8.5f}, vec3(0.8f), MAT_CONCRETE, 0.4f);
+            for (float z = Z0; z < Z1 - 1.f; z += 120.f)
+                strip({x + s * 6.f, y - 0.2f, z + 6.f}, {x + s * 8.5f, y + 0.15f, z + 114.f}, vec3(0.8f), MAT_CONCRETE, 0.4f);
         for (float z = Z0 + 10.f; z < Z1 - 10.f; z += 12.f) strip({x - 0.1f, y + 0.03f, z}, {x + 0.1f, y + 0.045f, z + 6.f}, vec3(0.95f, 0.85f, 0.3f), MAT_PLAIN, 1.f);
         for (float z = Z0 + 20.f; z < Z1; z += 40.f) addLamp(vec3(x + 7.6f, y + 0.15f, z), vec2(-1, 0));
     }
     for (float z = Z0; z <= Z1 + 1.f; z += 120.f) {
         strip({X0 - 6.f, y - 0.19f, z - 6.f}, {X1 + 6.f, y + 0.035f, z + 6.f}, vec3(0.9f), MAT_ASPHALT, 0.15f);
-        for (int s = -1; s <= 1; s += 2) strip({X0 - 8.5f, y - 0.19f, z + s * 6.f}, {X1 + 8.5f, y + 0.15f, z + s * 8.5f}, vec3(0.8f), MAT_CONCRETE, 0.4f);
+        for (int s = -1; s <= 1; s += 2)
+            for (float x = X0; x < X1 - 1.f; x += 120.f)
+                strip({x + 8.5f, y - 0.19f, z + s * 6.f}, {x + 111.5f, y + 0.15f, z + s * 8.5f}, vec3(0.8f), MAT_CONCRETE, 0.4f);
         for (float x = X0 + 10.f; x < X1 - 10.f; x += 12.f) strip({x, y + 0.035f, z - 0.1f}, {x + 6.f, y + 0.05f, z + 0.1f}, vec3(0.95f, 0.85f, 0.3f), MAT_PLAIN, 1.f);
         for (float x = X0 + 20.f; x < X1; x += 40.f) addLamp(vec3(x, y + 0.15f, z - 7.6f), vec2(0, 1));
     }
+    // zebra crossings where each sidewalk meets a street
+    for (float x = X0; x <= X1 + 1.f; x += 120.f)
+        for (float z = Z0; z <= Z1 + 1.f; z += 120.f)
+            for (int s = -1; s <= 1; s += 2) {
+                for (float u = -5.2f; u <= 5.2f; u += 1.3f) {
+                    strip({x + u - 0.32f, y + 0.032f, z + s * 6.2f}, {x + u + 0.32f, y + 0.05f, z + s * 8.3f}, vec3(0.95f), MAT_PLAIN, 1.f);
+                    strip({x + s * 6.2f, y + 0.037f, z + u - 0.32f}, {x + s * 8.3f, y + 0.055f, z + u + 0.32f}, vec3(0.95f), MAT_PLAIN, 1.f);
+                }
+            }
     // extra roads: sampled strips following the road surface height
     for (const world::RoadSeg& r : world::roads()) {
         vec2 d = r.b - r.a;
@@ -1092,7 +1137,7 @@ void addTown(noise::Rng& r) {
         g_clear.push_back({vec3(s.bx + 6.f, 0, pz0 - 2.f), vec3(s.bx + 114.f, 0, pz1 + 4.f)});
     }
     // gas station in town (east end of main street)
-    addGasStation({860.f, -1530.f}, true, "Calder Fuel");
+    addGasStation({860.f, -1501.f}, true, "Calder Fuel");  // forecourt opens onto the main street (z = -1480)
     // suburban houses everywhere else: 2 x 2 big lots per block (~350 houses in total)
     const float X0 = world::kTown.x0, X1 = world::kTown.x1, Z0 = world::kTown.z0, Z1 = world::kTown.z1;
     int houses = 0;
@@ -1134,7 +1179,18 @@ void addTown(noise::Rng& r) {
     addRoadsideShop({-1250.f, -1350.f}, ShopKind::GunShop, "Ridgeback Outdoors", {0.4f, 0.6f, 0.25f});
 }
 
-void addSecondGas() { addGasStation({720.f, -640.f}, false, "Seaside Gas"); }
+// Seaside Gas sits right beside the town -> marina road, forecourt touching the asphalt.
+void addSecondGas() {
+    const float z = -640.f;
+    float bx = 680.f, bd = 1e9f;
+    for (float x = 560.f; x <= 800.f; x += 0.5f) {
+        float d = world::roadDistance(x, z);
+        if (d < bd) bd = d, bx = x;
+    }
+    float rh = world::kTownHeight, rw = 12.f;
+    world::roadDistance(bx, z, &rh, &rw);
+    addGasStation({bx + rw * 0.5f + 22.5f, z}, false, "Seaside Gas", rh);
+}
 
 void buildGrid() {
     g_boxGrid.clear();
@@ -1255,8 +1311,9 @@ float floorHeight(float x, float z, float yRef) {
     if (T.contains(x, z, 9.f) && world::kTownHeight + 0.15f <= yRef + 0.6f) {
         float gx = std::fmod(x - T.x0 + 120.f * 1000.f, 120.f), gz = std::fmod(z - T.z0 + 120.f * 1000.f, 120.f);
         float dx = std::min(gx, 120.f - gx), dz = std::min(gz, 120.f - gz);
-        bool sx = dx >= 6.f && dx <= 8.5f && z >= T.z0 - 8.5f && z <= T.z1 + 8.5f && x >= T.x0 - 8.5f && x <= T.x1 + 8.5f;
-        bool sz = dz >= 6.f && dz <= 8.5f && x >= T.x0 - 8.5f && x <= T.x1 + 8.5f && z >= T.z0 - 8.5f && z <= T.z1 + 8.5f;
+        bool inside = T.contains(x, z, 8.5f);
+        bool sx = inside && dx >= 6.f && dx <= 8.5f && dz >= 6.f;
+        bool sz = inside && dz >= 6.f && dz <= 8.5f && dx >= 6.f;
         if (sx || sz) best = world::kTownHeight + 0.15f;
     }
     std::vector<Box> near;

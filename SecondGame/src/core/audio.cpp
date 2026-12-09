@@ -386,11 +386,11 @@ Buf genSiren() {  // US-style wail: a square-ish tone sweeping up and down every
         float f = 650.f + 850.f * u * u * (3.f - 2.f * u);
         ph += f / SR;
         float x = (float)std::sin(TAU * ph);
-        b[i] = std::tanh(x * 2.5f) * 0.5f;
+        b[i] = std::tanh(x * 1.4f) * 0.5f;  // softer edge than a pure square: less piercing
     }
-    LP lp(4000);
+    LP lp(2500);
     for (float& v : b) v = lp(v);
-    normalize(b, 0.5f);
+    normalize(b, 0.35f);
     return b;
 }
 Buf genBuzz() {  // mosquito swarm: several detuned whines with slow vibrato
