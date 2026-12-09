@@ -405,14 +405,17 @@ void Game::updatePlay(float dt) {
 void Game::homeInteractions() {
     const vec3& p = player_.pos;
     // truck bed: walk up to either side of the bed and press E
-    if (containers_.size() > 2 && !veh::isDriving()) {
+    static float sinceDrive = 0;  // don't open the bed with the same E press that got you out of the truck
+    sinceDrive = veh::isDriving() ? 0.f : sinceDrive + 1.f / 60.f;
+    if (containers_.size() > 2 && !veh::isDriving() && sinceDrive > 0.75f) {
         const veh::Vehicle& t = veh::get(veh::Truck);
         vec3 fwd(-std::sin(t.yaw), 0, -std::cos(t.yaw)), right(-fwd.z, 0, fwd.x);
         vec3 bed = t.pos - fwd * 1.55f + vec3(0, 0.9f, 0);
         containers_[2].pos = bed;
         float side = glm::dot(player_.pos - bed, right) >= 0 ? 1.f : -1.f;
-        if (t.present) {
-            Interaction i{bed + right * (1.05f * side), 2.0f, "Open truck bed", [this] { openContainer_ = 2; }};
+        bool behindCab = glm::dot(player_.pos - t.pos, fwd) < -0.7f;  // standing by the bed, not by the doors
+        if (t.present && behindCab) {
+            Interaction i{bed + right * (1.05f * side), 1.6f, "Open truck bed", [this] { openContainer_ = 2; }};
             i.priority = 1.f;
             interact(i);
         }
