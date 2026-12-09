@@ -279,6 +279,68 @@ Buf genStep(int v) {
     normalize(b, 0.6f);
     return b;
 }
+// ---- footsteps: one synth per surface, 4 variations each (heel + toe, different seeds) ----
+Buf genStepSand(int v) {  // soft granular crunch, no click
+    Buf b = make(0.22f);
+    Rng r; r.s += v * 1291 + 7; LP lp(2600 + v * 200), lo(180); HP hp(350);
+    for (size_t i = 0; i < b.size(); ++i) {
+        float t = (float)i / SR;
+        float grain = r.u() < 0.35f ? r.n() : 0.f;  // sparse grains = sand shifting
+        float e = env(t, 0.012f, 0.05f) + 0.6f * env(std::max(0.f, t - 0.07f), 0.01f, 0.04f) * (t > 0.07f);
+        b[i] = (hp(lp(grain)) * 0.9f + lo(r.n()) * 1.2f) * e;
+    }
+    normalize(b, 0.5f);
+    return b;
+}
+Buf genStepGrass(int v) {  // swish of blades + a dull soft thud
+    Buf b = make(0.2f);
+    Rng r; r.s += v * 733 + 3; BP bp(3800 + v * 300, 0.7f); LP lo(150);
+    for (size_t i = 0; i < b.size(); ++i) {
+        float t = (float)i / SR;
+        float swish = bp(r.n()) * env(t, 0.02f, 0.06f);
+        float thud = lo(r.n()) * env(t, 0.004f, 0.025f) * 2.5f;
+        b[i] = swish * 0.7f + thud;
+    }
+    normalize(b, 0.5f);
+    return b;
+}
+Buf genStepHard(int v) {  // shoe on concrete / asphalt: heel click, then the toe
+    Buf b = make(0.16f);
+    Rng r; r.s += v * 4219 + 11; LP lp(3200 + v * 250); HP hp(400);
+    float f0 = 95.f + v * 8.f;
+    for (size_t i = 0; i < b.size(); ++i) {
+        float t = (float)i / SR;
+        float heel = hp(lp(r.n())) * std::exp(-t / 0.008f) + std::sin(TAU * f0 * t) * std::exp(-t / 0.018f) * 0.6f;
+        float tt = t - 0.055f - v * 0.004f;
+        float toe = tt > 0 ? r.n() * std::exp(-tt / 0.006f) * 0.35f : 0.f;
+        b[i] = heel + toe;
+    }
+    normalize(b, 0.5f);
+    return b;
+}
+Buf genStepWood(int v) {  // hollow knock on floorboards
+    Buf b = make(0.2f);
+    Rng r; r.s += v * 3307 + 5; BP body(160 + v * 14, 3.f), ring(420 + v * 30, 6.f); LP lp(2200);
+    for (size_t i = 0; i < b.size(); ++i) {
+        float t = (float)i / SR;
+        float x = r.n() * std::exp(-t / 0.004f);
+        b[i] = body(x) * 6.f * std::exp(-t / 0.06f) + ring(x) * 2.f + lp(x) * 0.4f;
+    }
+    normalize(b, 0.5f);
+    return b;
+}
+Buf genStepLeaf(int v) {  // dry leaves and twigs: a cluster of tiny crackles
+    Buf b = make(0.25f);
+    Rng r; r.s += v * 5711 + 13; BP bp(2600 + v * 250, 1.2f); LP lo(160);
+    for (size_t i = 0; i < b.size(); ++i) {
+        float t = (float)i / SR;
+        float dens = 0.02f * std::exp(-t / 0.07f);
+        float crack = r.u() < dens ? r.n() * 4.f : 0.f;
+        b[i] = bp(crack + r.n() * 0.15f * std::exp(-t / 0.05f)) + lo(r.n()) * env(t, 0.005f, 0.03f) * 1.5f;
+    }
+    normalize(b, 0.5f);
+    return b;
+}
 Buf genSplash() {
     Buf b = make(1.2f);
     Rng r; BP bp(1500, 0.7f); LP lp(4000);
@@ -563,6 +625,11 @@ void init(bool muted) {
     };
     sfx(S_STEP, {genStep(0), genStep(1), genStep(2), genStep(3)}, 8);
     sfx(S_SPLASH, {genSplash()}, 3);
+    sfx(S_STEP_SAND, {genStepSand(0), genStepSand(1), genStepSand(2), genStepSand(3)}, 6);
+    sfx(S_STEP_GRASS, {genStepGrass(0), genStepGrass(1), genStepGrass(2), genStepGrass(3)}, 6);
+    sfx(S_STEP_HARD, {genStepHard(0), genStepHard(1), genStepHard(2), genStepHard(3)}, 6);
+    sfx(S_STEP_WOOD, {genStepWood(0), genStepWood(1), genStepWood(2), genStepWood(3)}, 6);
+    sfx(S_STEP_LEAF, {genStepLeaf(0), genStepLeaf(1), genStepLeaf(2), genStepLeaf(3)}, 6);
     sfx(S_SHOT, {genShot()}, 3);
     sfx(S_THUNDER, {genThunder()}, 3);
     sfx(S_DIG, {genDig()}, 3);

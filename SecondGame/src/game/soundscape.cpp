@@ -7,6 +7,7 @@
 #include "game/game.h"
 #include "vehicles/vehicles.h"
 #include "world/ocean.h"
+#include "world/structures.h"
 #include "world/worldgen.h"
 
 using glm::vec3;
@@ -124,12 +125,35 @@ void Game::updateAudio(float dt) {
     // ---- footsteps ----
     if (!player_.hidden && dk < 0 && player_.state == PState::Walk && player_.grounded && !st_.cs.running()) {
         float hs = glm::length(glm::vec2(player_.vel.x, player_.vel.z));
-        float stride = player_.sprint ? 1.25f : 0.8f;
+        float stride = player_.sprint ? 1.45f : (player_.crouch ? 0.6f : 0.75f);  // metres per footfall
         stepAcc += hs * dt;
-        if (stepAcc > stride) {
+        if (stepAcc > stride && hs > 0.3f) {
             stepAcc = 0;
-            bool sand = world::height(player_.pos.x, player_.pos.z) < 2.5f;
-            play(S_STEP, (player_.sprint ? 0.55f : 0.38f) * (player_.crouch ? 0.5f : 1.f), sand ? 0.8f : 1.05f);
+            // what are we standing on?
+            const glm::vec3& p = player_.pos;
+            float terrain = world::height(p.x, p.z);
+            Sfx sfx = S_STEP_GRASS;
+            float vol = 1.f;
+            bool indoors = false;
+            for (const structures::Box& b : structures::interiors())
+                if (p.x > b.min.x && p.x < b.max.x && p.z > b.min.z && p.z < b.max.z && p.y > b.min.y - 0.5f && p.y < b.max.y) indoors = true;
+            float floorY = structures::floorHeight(p.x, p.z, p.y + 0.3f);
+            const world::Rect& T = world::kTown;
+            float gx = std::fmod(p.x - T.x0 + 120000.f, 120.f), gz = std::fmod(p.z - T.z0 + 120000.f, 120.f);
+            bool street = T.contains(p.x, p.z, 8.f) && std::min({gx, 120.f - gx, gz, 120.f - gz}) < 8.5f;
+            if (indoors) sfx = S_STEP_WOOD, vol = 0.8f;
+            else if (floorY > terrain + 0.05f && floorY > p.y - 0.4f) sfx = S_STEP_HARD;  // slabs, piers, sidewalks, lots
+            else if (street || world::roadDistance(p.x, p.z) < 6.5f) sfx = S_STEP_HARD;
+            else {
+                glm::vec4 bio = world::biome(p.x, p.z, terrain);
+                if (bio.x > 0.5f) sfx = S_STEP_SAND, vol = 1.1f;
+                else if (bio.y > 0.45f) sfx = S_STEP_LEAF;
+                else sfx = S_STEP_GRASS;
+            }
+            vol *= player_.sprint ? 0.22f : 0.13f;
+            if (player_.crouch) vol *= 0.45f;
+            float pitch = 0.94f + 0.12f * (float)((frameNo_ * 2654435761u >> 8) % 1000) / 1000.f;  // small random variation
+            play(sfx, vol, pitch);
         }
     } else
         stepAcc = 0;
