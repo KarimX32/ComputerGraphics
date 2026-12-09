@@ -330,7 +330,7 @@ void Game::updatePlay(float dt) {
     worldlife::update(dt, player_.pos, !st_.onIsland && st_.chapter >= 1, veh::driving() == veh::Plane, !st_.cs.running() && st_.creditsT < 0);
     updateStory(dt);
     // autosave whenever a story step completes (or a chapter starts)
-    if (st_.chapter >= 0 && (st_.chapter != savedChapter_ || st_.step != savedStep_) && !st_.cs.running() && shotView_.empty()) saveGame(true);
+    if (st_.chapter >= 0 && (st_.chapter != savedChapter_ || st_.step != savedStep_) && !st_.cs.running() && shotView_.empty()) saveGame(0, true);
     updateActivities(dt, controls);
     if (!veh::isDriving()) {
         homeInteractions();

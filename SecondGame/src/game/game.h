@@ -76,11 +76,16 @@ public:
     void interact(const Interaction& i) { interactions_.push_back(i); }
     void sleepUntil(float hour, bool skipDay);
     void startChapter(int chapter);  // story.cpp (chapter select)
-    // savegame.cpp: one save slot (chapter checkpoint + step, money, pouch, needs, look)
-    bool saveGame(bool quiet = false);
-    bool loadGame();
-    bool hasSave() const;
-    std::string saveInfo() const;  // "Day 2: Fish - 3 Dec, 14:05" for the menu
+    // savegame.cpp: slot 0 = autosave, 1..kSaveSlots = player saves. Each keeps the exact moment
+    // (story step, position, time, vehicles, containers, items, needs).
+    static constexpr int kSaveSlots = 5;
+    bool saveGame(int slot = 0, bool quiet = false);
+    bool loadGame(int slot = 0);
+    bool hasSave(int slot = 0) const;
+    std::string saveInfo(int slot = 0) const;  // "Day 2: Fish (14:05) <objective> - saved 3 Dec, 14:05"
+    bool anySave() const;
+    void slotMenu();     // save / load slot picker (slotMenu_: 1 save, 2 load)
+    int slotMenu_ = 0;
     float hours() const { return env_.hours; }
     StoryState& story() { return st_; }
     glm::vec3 spot(const std::string& name) const;  // dive/fishing spots + pois

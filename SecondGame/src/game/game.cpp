@@ -10,6 +10,7 @@
 
 #include <algorithm>
 #include <cctype>
+#include <cstdio>
 #include <cstdlib>
 #include <cmath>
 #include <filesystem>
@@ -220,6 +221,9 @@ void Game::frame(float dt, int fbw, int fbh) {
                 player_.teleport(structures::anchor("front_door") + glm::vec3(0, 0, 4), 3.14f);
                 phone_.open = true;
                 phone_.openApp(2);
+            } else if (shotView_ == "playslots") {  // save-slot picker over the pause menu
+                paused_ = true;
+                slotMenu_ = 2;
             } else if (shotView_ == "playinv") {
                 player_.teleport(structures::anchor("front_door") + glm::vec3(0, 0, 4), 3.14f);
                 inventoryOpen_ = true;
@@ -339,8 +343,8 @@ void Game::updateMenu(float dt) {
     static int checked = -1;
     if (checked != (int)(frameNo_ / 60)) {  // re-read the save slot about once a second
         checked = (int)(frameNo_ / 60);
-        haveSave = hasSave();
-        saveText = haveSave ? saveInfo() : "";
+        haveSave = anySave();
+        saveText = "";
     }
     if (ui::bigButton("New Game", 300, !haveSave)) {
         mode_ = Mode::Creator;
@@ -348,10 +352,7 @@ void Game::updateMenu(float dt) {
     }
     ImGui::Dummy(ImVec2(0, 4));
     if (haveSave) {
-        if (ui::bigButton("Load Game", 300, true)) loadGame();
-        ImGui::PushFont(ui::font(ui::F_SMALL));
-        ImGui::TextColored(ImVec4(0.6f, 0.8f, 0.9f, 1), "  %s", saveText.c_str());
-        ImGui::PopFont();
+        if (ui::bigButton("Load Game", 300, true)) slotMenu_ = 2;
     } else {
         ImGui::BeginDisabled();
         ui::bigButton("Load Game", 300);
@@ -392,6 +393,7 @@ void Game::updateMenu(float dt) {
     ImGui::TextDisabled("procedural world + characters. F1: graphics showcase panel.");
     ImGui::PopFont();
     ImGui::End();
+    slotMenu();
 }
 
 // =============================================================================================
@@ -572,6 +574,10 @@ void Game::pauseMenu() {
     input::setCaptured(false);
     ImVec2 ds = ImGui::GetIO().DisplaySize;
     ImGui::GetBackgroundDrawList()->AddRectFilled(ImVec2(0, 0), ds, IM_COL32(0, 0, 0, 120));
+    if (slotMenu_ != 0) {  // the slot picker replaces the pause menu while it is open
+        slotMenu();
+        return;
+    }
     ImGui::SetNextWindowPos(ImVec2(ds.x * 0.5f, ds.y * 0.5f), 0, ImVec2(0.5f, 0.5f));
     ImGui::SetNextWindowSize(ImVec2(520, 0));
     ImGui::Begin("##pause", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoSavedSettings);
@@ -607,17 +613,70 @@ void Game::pauseMenu() {
         ImGui::SliderFloat("Vegetation density", &vegetation_.density, 0.3f, 1.f);
         ImGui::SliderFloat("Day length (min/s)", &timeScale_, 0.25f, 4.f, "%.2f game min per s");
     }
-    if (ui::bigButton("Save Game", -1)) saveGame();
-    if (hasSave() && ui::bigButton("Load last save", -1)) {
-        paused_ = false;
-        loadGame();
-    }
+    if (ui::bigButton("Save Game", -1)) slotMenu_ = 1;
+    if (anySave() && ui::bigButton("Load Game", -1)) slotMenu_ = 2;
     if (ui::bigButton("Main menu", -1)) {
         paused_ = false;
         mode_ = Mode::Menu;
     }
     if (ui::bigButton("Quit game", -1)) quit_ = true;
     ImGui::End();
+    slotMenu();
+}
+
+bool Game::anySave() const {
+    for (int k = 0; k <= kSaveSlots; ++k)
+        if (hasSave(k)) return true;
+    return false;
+}
+
+// Save / load slot picker: autosave + 5 slots, each with what it holds and a button.
+void Game::slotMenu() {
+    if (slotMenu_ == 0) return;
+    bool saving = slotMenu_ == 1;
+    ImVec2 ds = ImGui::GetIO().DisplaySize;
+    float s = ui::scale();
+    ImGui::SetNextWindowPos(ImVec2(ds.x * 0.5f, ds.y * 0.5f), ImGuiCond_Always, ImVec2(0.5f, 0.5f));
+    ImGui::SetNextWindowSize(ImVec2(760 * s, 0));
+    ImGui::SetNextWindowBgAlpha(0.97f);
+    ImGui::Begin("##slots", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_AlwaysAutoResize);
+    ImGui::PushFont(ui::font(ui::F_TITLE));
+    ImGui::TextUnformatted(saving ? "Save Game" : "Load Game");
+    ImGui::PopFont();
+    ImGui::PushFont(ui::font(ui::F_SMALL));
+    ImGui::TextDisabled(saving ? "Pick a slot. Saving keeps exactly where you are, the time of day and everything you carry."
+                               : "Pick a save. You continue exactly where you were.");
+    ImGui::PopFont();
+    ImGui::Separator();
+    int load = -1;
+    for (int k = saving ? 1 : 0; k <= kSaveSlots; ++k) {
+        ImGui::PushID(k);
+        bool has = hasSave(k);
+        std::string title = k == 0 ? "Autosave" : "Slot " + std::to_string(k);
+        ImGui::PushFont(ui::font(ui::F_BODY));
+        ImGui::TextColored(k == 0 ? ImVec4(0.6f, 0.85f, 1.f, 1) : ImVec4(1, 0.85f, 0.45f, 1), "%s", title.c_str());
+        ImGui::PopFont();
+        ImGui::PushFont(ui::font(ui::F_SMALL));
+        if (has) ImGui::TextWrapped("%s", saveInfo(k).c_str());
+        else ImGui::TextDisabled("Empty");
+        ImGui::PopFont();
+        if (saving) {
+            if (ui::bigButton(has ? "Overwrite" : "Save here", 220 * s, !has)) {
+                saveGame(k);
+            }
+        } else if (has) {
+            if (ui::bigButton("Load", 220 * s, true)) load = k;
+        }
+        ImGui::Separator();
+        ImGui::PopID();
+    }
+    if (ui::bigButton("Back", 220 * s)) slotMenu_ = 0;
+    ImGui::End();
+    if (load >= 0) {
+        slotMenu_ = 0;
+        paused_ = false;
+        loadGame(load);
+    }
 }
 
 // =============================================================================================
@@ -736,9 +795,14 @@ void Game::autoRunTick() {
     if (!savedTested && st_.chapter == 8 && st_.step == 3 && wait == 5) {
         savedTested = 1;
         int c = st_.chapter, s = st_.step;
-        bool ok = saveGame(true);
+        glm::vec3 before = player_.pos;
+        float hb = env_.hours;
+        bool ok = saveGame(3, true);
         startChapter(0);
-        bool lk = loadGame();
+        bool lk = loadGame(3);
+        logInfo("AUTORUN SLOT pos before(%.1f %.1f %.1f) after(%.1f %.1f %.1f) hours %.2f -> %.2f", before.x, before.y, before.z, player_.pos.x,
+                player_.pos.y, player_.pos.z, hb, env_.hours);
+        std::remove((paths::userDir() + "/save3.txt").c_str());
         logInfo("AUTORUN SAVELOAD save=%d load=%d before(%d,%d) after(%d,%d)", ok, lk, c, s, st_.chapter, st_.step);
         lastCh = -2;
         return;
